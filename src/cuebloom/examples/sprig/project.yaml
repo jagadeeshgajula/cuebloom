@@ -1,0 +1,110 @@
+# Coordinates are pixels on the original captures. Times are seconds from line start.
+version: 1
+name: sprig
+video: {width: 1080, height: 1350, fps: 30}
+voice: {name: en-US-AvaNeural, rate: "+8%", pitch: "+0Hz", gap: 0.35}
+theme:
+  accent: "#D9FA85"
+  orbs: ["#FFD550", "#67EDCC", "#7DD958"]
+  backdrop: canopy.jpg
+avatar:
+  image: sprig.png
+  method: auto
+  face: [344, 411, 335, 159]
+phone: {layout: window}
+music: {source: procedural, bpm: 130}
+scenes:
+  - kind: guide
+    eyebrow: YOUR FOCUS GARDEN
+    title: Meet Sprig.
+    say: Can a tiny seed help you put your phone down? Meet Sprig!
+
+  - kind: headline
+    art: lemon.png
+    title: "Minutes in.\nTrees out."
+    say: Every time you finish a focus session, another tree pops up in your garden!
+
+  - kind: phone
+    step: 1
+    title: Choose a seed
+    image: seed.png
+    say: First, choose a seed. Let's start with a sunny little lemon tree!
+    camera:
+      - {at: 0, center: [540, 984]}
+      - {at: 1.4, center: [540, 1020], zoom: 1.02}
+      - {at: 3.1, center: [560, 1030], zoom: 1.10}
+    taps: [{at: lemon, point: [850, 1535]}]
+
+  - kind: phone
+    step: 2
+    title: Set your timer
+    image: timer.png
+    transition: slide
+    say: Set the timer for twenty five minutes. That's one little pocket of time, just for you.
+    camera:
+      - {at: 0, center: [540, 1000]}
+      - {at: 1.1, center: [540, 1020], zoom: 1.12}
+      - {at: 3.3, center: [534, 1018], zoom: 1.08}
+      - {at: 5, center: [540, 1000]}
+    taps: [{at: twenty, point: [540, 1300]}]
+
+  - kind: phone
+    step: 3
+    title: Plant your tree
+    image: plant.png
+    say: Now, tap Plant. Flip your phone over, and get into your flow.
+    camera:
+      - {at: 0, center: [540, 978]}
+      - {at: 0.85, center: [557, 1030], zoom: 1.09}
+      - {at: 1.8, center: [557, 1030], zoom: 1.09}
+      - {at: 3.9, center: [540, 1020]}
+    taps: [{at: Plant, point: [824, 1535]}]
+
+  - kind: headline
+    eyebrow: DEEP FOCUS
+    title: "25:00"
+    say: Read a chapter, sketch an idea, or finally tackle that first draft.
+
+  - kind: phone
+    step: 4
+    title: Save to garden
+    image: garden.png
+    transition: slide
+    say: Time's up! There's your first lemon tree. Tap Save to add it to your garden.
+    camera:
+      - {at: 0, center: [540, 988]}
+      - {at: 1.3, center: [529, 990], zoom: 1.06}
+      - {at: 2.5, center: [556, 1030], zoom: 1.09}
+      - {at: 3.2, center: [556, 1030], zoom: 1.09}
+      - {at: 4.7, center: [540, 992], zoom: 1.01}
+    taps: [{at: Save, point: [862, 1535]}]
+
+  - kind: phone
+    step: 5
+    title: Open Rewards
+    image: rewards.png
+    say: Want a few extra seeds? Open Rewards, and enter this sample code.
+    camera:
+      - {at: 0, center: [540, 980]}
+      - {at: 1.6, center: [544, 996], zoom: 1.04}
+      - {at: 2.9, center: [525, 1024], zoom: 1.10}
+      - {at: 4.6, center: [534, 1012], zoom: 1.06}
+    taps: [{at: enter, point: [685, 1302]}]
+
+  - kind: headline
+    title: Gift code
+    code: EXAMPLE123
+    say: "That's {code}!"
+    chunks: [1, 2, 2, 2, 2, 2]
+
+  - kind: celebrate
+    title: Bonus tokens
+    amount: 1000
+    at: thousand
+    count_seconds: 1.1
+    say: Boom! A thousand bonus tokens! Which tree will you grow next?
+
+  - kind: signature
+    title: Grow with Sprig.
+    signature: Sprig Studio
+    say: Start small. Stay curious. Grow your own little forest, with Sprig!
