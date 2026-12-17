@@ -10,14 +10,15 @@ import shutil
 import sys
 from pathlib import Path
 
-import edge_tts
 import yaml
 
 from . import __version__
+from .acestep import executable
 from .cutout import prepare_avatar
 from .media import run, write_wav
-from .spec import Avatar, Headline, Voice, load
-from .speech import WORD_LIST, Edge, speak
+from .models import PACKS, VOICES, ensure_models
+from .spec import Avatar, Headline, Music, Voice, load
+from .speech import WORD_LIST, edge_module, provider_for, speak
 
 EXAMPLE = Path(__file__).parent / "examples" / "sprig"
 
@@ -45,12 +46,12 @@ def parser() -> argparse.ArgumentParser:
 
     actions.add_parser(
         "doctor",
-        help="Check FFmpeg encoders, filters, fonts and installed extras.",
-        description="Verify ffmpeg, ffprobe, required filters, encoders and fonts. Optional models are never downloaded.",
+        help="Check FFmpeg, fonts, local model files and installed extras.",
+        description="Verify media tools, fonts and audio model checksums without downloading.",
     )
-    voices = actions.add_parser(
-        "voices", help="List the recommended voice, fallback and local provider."
-    )
+    setup = actions.add_parser("setup", help="Download and verify free local audio models.")
+    setup.add_argument("pack", choices=PACKS, help="Model files to install or repair")
+    voices = actions.add_parser("voices", help="List local and optional online voices.")
     voices.add_argument(
         "--online", action="store_true", help="Query the current Edge voice directory"
     )
@@ -61,10 +62,10 @@ def parser() -> argparse.ArgumentParser:
     audition = actions.add_parser("audition", help="Listen to one line and save its word events.")
     audition.add_argument("text", help="Plain text. Use punctuation for pauses.")
     audition.add_argument(
-        "--voice", default=Voice().name, help="Edge voice ID (default: en-US-AvaNeural)"
+        "--voice", default=Voice().name, help="Kokoro or Edge voice ID (default: af_heart)"
     )
     audition.add_argument("--rate", default=Voice().rate, help="Use --rate=+8%%")
-    audition.add_argument("--pitch", default=Voice().pitch, help="Use --pitch=+0Hz")
+    audition.add_argument("--pitch", default=Voice().pitch, help="Pitch adjustment (Edge only)")
     audition.add_argument(
         "-o", "--output", default=Path("audition.wav"), type=Path, help="WAV output"
     )
@@ -88,7 +89,7 @@ def parser() -> argparse.ArgumentParser:
     render.add_argument(
         "-o", "--output", type=Path, help="Default: build/<name>.mp4 beside project"
     )
-    render.add_argument("--voice", help="Override the Edge voice, e.g. en-US-AriaNeural")
+    render.add_argument("--voice", help="Override voice and provider, e.g. af_heart")
     previews = render.add_mutually_exclusive_group()
     previews.add_argument(
         "--frames", action="store_true", help="Retain every intermediate PNG (large)"
@@ -97,7 +98,9 @@ def parser() -> argparse.ArgumentParser:
         "--stills", action="store_true", help="Only render scene and tap previews"
     )
     render.add_argument(
-        "--music", choices=["procedural", "musicgen", "off"], help="Override soundtrack source"
+        "--music",
+        choices=["procedural", "acestep", "off", "musicgen"],
+        help="Override soundtrack source (legacy musicgen uses procedural)",
     )
 
     qa = actions.add_parser(
@@ -120,9 +123,7 @@ def parser() -> argparse.ArgumentParser:
 
 def doctor() -> int:
     problems = []
-    print(
-        f"CueBloom {__version__} · Python {sys.version.split()[0]} · edge-tts {edge_tts.__version__}"
-    )
+    print(f"CueBloom {__version__} · Python {sys.version.split()[0]}")
     for binary in ("ffmpeg", "ffprobe"):
         path = shutil.which(binary)
         print(f"{binary}: {path or 'MISSING'}")
@@ -132,7 +133,14 @@ def doctor() -> int:
         for flag, required in (
             (
                 "-filters",
-                ("loudnorm", "sidechaincompress", "blackdetect", "freezedetect", "aresample"),
+                (
+                    "loudnorm",
+                    "sidechaincompress",
+                    "blackdetect",
+                    "freezedetect",
+                    "aresample",
+                    "aloop",
+                ),
             ),
             ("-encoders", ("libx264", "aac")),
         ):
@@ -141,10 +149,19 @@ def doctor() -> int:
     for filename in ("Caveat.ttf", "DMSans.ttf", "DejaVuSans-Bold.ttf"):
         if not (Path(__file__).parent / "fonts" / filename).exists():
             problems.append(filename)
-    for optional in ("rembg", "torch", "transformers"):
+    if not importlib.util.find_spec("onnxruntime"):
+        problems.append("onnxruntime")
+    for pack in PACKS:
+        try:
+            print(f"{pack}: {ensure_models(pack)} · verified")
+        except (OSError, ValueError) as exc:
+            # Recorded speech and the procedural score need neither model pack.
+            print(f"{pack}: {exc}")
+    for optional in ("rembg", "edge_tts"):
         print(
             f"{optional} (optional): {'installed' if importlib.util.find_spec(optional) else 'absent'}"
         )
+    print(f"ace-synth (optional): {executable() or 'absent'}")
     if problems:
         print("Missing requirements: " + ", ".join(problems), file=sys.stderr)
         return 1
@@ -170,7 +187,9 @@ def skill_path() -> Path:
 def execute(args: argparse.Namespace) -> int:
     if args.command == "doctor":
         return doctor()
-    if args.command == "skill":
+    if args.command == "setup":
+        print(f"Verified {args.pack} · {ensure_models(args.pack, download=True)}")
+    elif args.command == "skill":
         sys.stdout.buffer.write(skill_path().read_bytes())
     elif args.command == "init":
         if args.directory.exists():
@@ -184,12 +203,15 @@ def execute(args: argparse.Namespace) -> int:
             )
         print(path)
     elif args.command == "voices":
-        print("edge     en-US-AvaNeural   Default · +8% · +0Hz · natural female")
-        print("edge     en-US-AriaNeural  Alternate · use --voice en-US-AriaNeural")
+        for name in VOICES:
+            default = " · default +8%" if name == Voice().name else ""
+            print(f"kokoro   {name:17} US English · offline{default}")
+        print("edge     en-US-AvaNeural   Optional · online")
+        print("edge     en-US-AriaNeural  Optional · online")
         print("recorded Local audio and WordBoundary JSON · offline")
         if args.online:
             try:
-                entries = asyncio.run(edge_tts.list_voices())
+                entries = asyncio.run(edge_module().list_voices())
             except Exception as exc:
                 raise RuntimeError(f"Cannot fetch online voice catalog: {exc}") from exc
             for entry in entries:
@@ -200,7 +222,8 @@ def execute(args: argparse.Namespace) -> int:
             raise ValueError("Audition output must be a WAV")
         voice = Voice(name=args.voice, rate=args.rate, pitch=args.pitch)
         line = Headline(kind="headline", title="Audition", say=args.text)
-        samples, words = speak(Edge(voice, args.output.parent / ".cuebloom-cache"), line, voice)
+        root = args.output.parent
+        samples, words = speak(provider_for(voice, root, root / ".cuebloom-cache"), line, voice)
         write_wav(args.output, samples)
         args.output.with_suffix(".json").write_bytes(WORD_LIST.dump_json(words, indent=2))
         print(args.output)
@@ -215,9 +238,17 @@ def execute(args: argparse.Namespace) -> int:
         spec = project_path(args.project)
         project = load(spec)
         if args.voice:
-            project.voice.name = args.voice
+            settings = project.voice.model_dump(exclude={"name", "provider"})
+            if args.voice in VOICES:
+                pitch = settings.pop("pitch")
+                volume = settings.pop("volume")
+                if pitch != "+0Hz" or volume != "+0%":
+                    print("Using neutral pitch and volume for Kokoro.", file=sys.stderr)
+            project.voice = Voice(name=args.voice, **settings)
         if args.music:
-            project.music.source = args.music
+            project.music = Music.model_validate(
+                project.music.model_dump(exclude_unset=True) | {"source": args.music}
+            )
         output = args.output or spec.parent / "build" / (project.name + ".mp4")
         print(render(project, spec.parent, output.resolve(), args.frames, args.stills))
     elif args.command == "qa":

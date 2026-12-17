@@ -2,6 +2,8 @@
 
 **Turn a YAML storyboard into a narrated portrait video.** CueBloom times the animation to the actual speech, mixes an original soundtrack, and checks the encoded MP4 against the storyboard. It runs on a CPU using Python, Pillow, NumPy and FFmpeg.
 
+The default US English narrator is **Kokoro `af_heart`**. A seeded **procedural score** plays under the voice. For music from a text prompt, choose **ACE-Step 1.5**. All three work offline after setup and allow commercial use under the terms below. They require no API key, payment, account or GPU.
+
 The included **Sprig** film follows a fictional focus app from a waving seedling to a finished garden. Its eleven scenes include five illustrated app screens, a spelled sample code, a token counter, confetti and a handwritten sign-off. All demo imagery is synthetic. [Open the complete storyboard](src/cuebloom/examples/sprig/project.yaml)
 
 <p align="center">
@@ -17,6 +19,7 @@ Use Python 3.10+ (3.12 recommended), Git, FFmpeg and ffprobe. The FFmpeg build n
 
 ```sh
 pipx install 'git+https://github.com/jagadeeshgajula/cuebloom.git'
+cuebloom setup kokoro
 cuebloom doctor
 ```
 
@@ -28,15 +31,19 @@ cd cuebloom
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install .
+cuebloom setup kokoro
 cuebloom doctor
 ```
 
-The base install includes the fonts, sample project and procedural instruments. Edge narration uses an online service with no API key. Only the text of each uncached line is sent for synthesis. For local-only speech, use the recorded provider below. The heavy background-removal and music models are optional.
+The base install includes ONNX Runtime for CPU inference, fonts, the sample project and procedural instruments. Use a 64-bit Python with an ONNX Runtime wheel for your OS. On Windows install FFmpeg with ffprobe on PATH and use `py -3.12 -m venv .venv` to create the environment.
+
+`cuebloom setup kokoro` downloads about 104 MB once from public Hugging Face URLs. It verifies SHA-256 checksums and reuses valid files. Run it again to repair a missing or damaged download. For an offline machine, copy the verified `~/.cache/cuebloom/models` directory or set `CUEBLOOM_MODELS` to its new location. Keep the `kokoro` and optional `acestep` subdirectories. The local audio providers never send your script or prompt to a service. Recorded takes and procedural music work without model files. [Pinned downloads](src/cuebloom/models.py)
 
 ## First film
 
 ```sh
 cuebloom init my-film
+cuebloom audition "Meet your new focus buddy!" -o sample.wav
 cuebloom render my-film --stills
 cuebloom render my-film
 cuebloom qa my-film/build/sprig.mp4 --spec my-film
@@ -63,17 +70,18 @@ Give the agent the intended audience, script, source images, target controls and
 | --- | --- |
 | `cuebloom init DIR [--template launch\|shorts]` | Copies a standalone editable example into a new directory. |
 | `cuebloom skill` | Prints the installed version of the agent skill to standard output. |
-| `cuebloom doctor` | Checks the binaries, codecs, filters, fonts and optional packages. |
-| `cuebloom voices [--online --locale en-US]` | Shows the recommended choices or retrieves the live Edge directory. |
+| `cuebloom setup kokoro\|acestep` | Downloads or repairs one local model pack. |
+| `cuebloom doctor` | Checks binaries, codecs, filters, fonts and optional packages. Verifies local model checksums and reports setup instructions without downloading. |
+| `cuebloom voices [--online --locale en-US]` | Lists the local voices. The explicit online flag queries the optional Edge directory. |
 | `cuebloom audition "Hello!" [-o line.wav] [--voice ID] [--rate=+8%] [--pitch=+0Hz]` | Writes normalized WAV and word event JSON. |
 | `cuebloom cutout INPUT -o OUTPUT.png [--method auto\|alpha\|border\|birefnet-general]` | Exports a source-sized matte with the original RGB. |
-| `cuebloom render PROJECT [-o FILE.mp4] [--voice ID] [--music procedural\|musicgen\|off]` | Builds the timeline, audio, video and evidence directory. |
+| `cuebloom render PROJECT [-o FILE.mp4] [--voice ID] [--music procedural\|acestep\|off]` | Builds the timeline, audio, video and evidence directory. |
 | `cuebloom render PROJECT --stills` | Generates preview PNGs for each scene and press. |
 | `cuebloom render PROJECT --frames` | Also saves every intermediate frame as a PNG. Allow several GB for a minute at full size. |
 | `cuebloom qa FILE.mp4 [--spec PROJECT] [--media-only]` | Decodes the file, writes a JPEG contact sheet, Markdown and JSON reports, and returns a failing exit status for failed checks. |
 | `cuebloom qa FILE.mp4 --release --transcript FILE --listening-score N` | Also requires an independent transcript and listening score. |
 
-Run any command with `--help`. `PROJECT` accepts a directory containing `project.yaml` or a path to YAML or JSON. Asset paths are relative to that file. Default output is `build/<name>.mp4`. Use different `-o` names for variants. `--spec` compares the supplied project to the effective settings including CLI overrides. Put overrides into the spec for a reproducible comparison.
+Run any command with `--help`. `PROJECT` accepts a directory containing `project.yaml` or a path to YAML or JSON. Asset paths are relative to that file. Default output is `build/<name>.mp4`. Use different `-o` names for variants. `--spec` compares the supplied project to the effective settings including CLI overrides. Put overrides into the spec for a reproducible comparison. QA retains the original soundtrack source in older timelines. It ignores unused prompts for procedural, file and muted music, and the voice name for recorded takes.
 
 ## Write a scene spec
 
@@ -112,7 +120,7 @@ Each entry has a `kind`, short `title` and one `say` line. Voice duration contro
 | `celebrate` | `amount`, `at`, `count_seconds` (default 1.25) | Counter starts on the trigger and confetti travels behind the foreground. |
 | `signature` | `signature` | Animated script lettering, an underline flourish and a resolving chime. |
 
-A numeric `at` is in seconds from that scene's narration start. In taps and celebrations a string resolves to the first matching spoken word. Use seconds for repeated words. Place a literal `{code}` inside `say` to speak one character at a time. For example, `say: "Use {code}!"` and `code: EXAMPLE123` produce “Use E X A M P L E 1 2 3!” without internal commas.
+A numeric `at` is in seconds from that scene's narration start. In taps and celebrations a string resolves to the first matching spoken word. Use seconds for repeated words. Place a literal `{code}` inside `say` to speak one character at a time. For example, `say: "Use {code}!"` and `code: EXAMPLE123` produce “Use E X A M P L E 1 2 3!” with a separate caption event for each character.
 
 ### Design, timing and export defaults
 
@@ -142,8 +150,8 @@ Set `theme.backdrop` to an image path for a full-bleed plate. Three soft light f
 
 ```yaml
 voice:
-  provider: edge
-  name: en-US-AvaNeural
+  provider: kokoro
+  name: af_heart
   rate: "+8%"
   pitch: "+0Hz"
   volume: "+0%"
@@ -165,11 +173,13 @@ captions:
   bottom: 110
 ```
 
-Ava is a synthetic Microsoft voice. The reference audition rated its realism about 7–8/10. Aria was the closest alternate. The initial listening tests preferred Ava to Edge Sonia, Neerja, Emma, Ana and Jenny, gTTS and Kokoro af_bella, af_sky and af_nicole. The 82M-parameter, 24 kHz Kokoro setup sounded mechanical to those reviewers and lacked native word timing.
+**Kokoro.** Run `cuebloom voices` and try `cuebloom audition "Here's the fun part!" --voice af_sarah -o sarah.wav`. Select the same ID in YAML or with `cuebloom render my-film --voice af_sarah`. The four local voices speak US English. Adjust `rate` between `-50%` and `+100%`. Leave pitch and volume at zero. Use short sentences, punctuation and plain English. Write numbers as words, since digits are read individually. Use `{code}` for letter names and deliberate pauses. Audition names, acronyms and homographs in context. The lightweight pronunciation dictionary chooses a default reading for words like “read”.
 
-Use punctuation to direct emphasis, breaths and pauses. Try exclamation marks, commas and ellipses in short lines. Edge accepts plain text here. CueBloom requests each line separately with `boundary="WordBoundary"`, caches audio and timings together and keeps leading silence. The default pitch stays at zero. To audition Aria, use `cuebloom audition "Meet your new focus buddy!" --voice en-US-AriaNeural -o aria.wav`. Select a replacement explicitly to keep voice identity consistent.
+CueBloom looks up each word in Misaki, uses its small neural fallback for unknown words and synthesizes each line locally. The timestamped Kokoro export returns 24 kHz speech and predicted phoneme durations at 40 frames per second. CueBloom maps those durations back to the script, including time for spaces and punctuation, and splits long lines at word boundaries. The resulting events drive captions, taps and rewards. They are model estimates. Review the actual audio for pronunciation and sync.
 
-FFmpeg applies 30 ms fades at both ends of each take, resamples to 48 kHz, and uses `loudnorm=I=-16:TP=-2.0:LRA=11:linear=false`. Dynamic normalization here is deliberate. The scheduler inserts sample-counted gaps after processing.
+**Older Edge projects.** A Microsoft ID such as `en-US-AvaNeural` still selects Edge if the provider is omitted. To migrate, change the provider and name together as above and set pitch and volume to zero. For a single render, `--voice af_heart` resets Edge pitch and volume to neutral and keeps the speaking rate. To keep Microsoft synthesis, install `python -m pip install '.[edge]'` from the checkout or `pipx inject cuebloom 'edge-tts>=7.2.3,<8'`. Edge sends each uncached line online and supplies WordBoundary events. Local synthesis failures never switch to Edge automatically.
+
+FFmpeg applies 30 ms fades at both ends of each take, resamples to 48 kHz, and uses `loudnorm=I=-16:TP=-2.0:LRA=11:linear=false`. Short takes repeat internally to fill the three-second loudness analysis window. CueBloom keeps only the original duration and inserts sample-counted gaps after processing.
 
 Captions use uppercase DejaVu Sans Bold with a black stroke, shadow and an enlarged gold active word. Boundaries start each highlight. Punctuation and the two-word cap split phrases. Override grouping with `chunks: [1, 2, 2]` for a five-word line. Counts must match the word events. The final group stays visible through the decoded audio duration, even when the last boundary ends much earlier. To use another font, set `captions.font` to a local TrueType file. Check glyph coverage on new languages. The included display typography and word matching are designed primarily for space-separated text.
 
@@ -240,13 +250,68 @@ The original stereo arrangement uses a seeded eight-bar progression, FM plucks, 
 
 For a licensed music bed, use `music: {source: file, file: bed.wav, percussion: false}`. File and generated clips loop via a two-second equal-power crossfade, capped at half the clip length. Use `source: "off"` to mute the bed while retaining timed effects.
 
-**Optional MusicGen.** From the checkout run `python -m pip install '.[musicgen]'`. Choose a CPU build of PyTorch for a CPU-only machine. Use `cuebloom render my-film --music musicgen`. The first run downloads the model. The library uses `facebook/musicgen-small` through Transformers on CPU in float32, with `tokens: 300`, `guidance: 3.0`, `temperature: 1.0` and `top_k: 250`. MusicGen generates about 50 tokens per second. The 300-token preset produced 5.94 seconds in testing. Set `tokens: 750` for approximately 15 seconds.
+#### Optional AI music with ACE-Step 1.5
 
-The default `music.prompt` is reproduced below. Audition the sampled tempo before layering the 130 BPM percussion. Set `music.bpm` to match the take or turn percussion off.
+For a prompt-driven instrumental, install Git, CMake and a C++17 compiler. On Ubuntu use `sudo apt install git cmake build-essential`. On macOS use the Xcode command line tools and Homebrew CMake. On Windows use Visual Studio Build Tools with Desktop development with C++ and run CMake from a developer shell. The following builds just the synthesizer at the tested revision. Keep its build directory and libraries together. [acestep.cpp build options](https://github.com/ServeurpersoCom/acestep.cpp)
 
-> energetic upbeat modern electronic pop, tech product launch, punchy four-on-the-floor drums, claps, bright synth chords, driving bass, uplifting and exciting, 124 bpm, instrumental, no vocals
+```sh
+git clone https://github.com/ServeurpersoCom/acestep.cpp.git
+git -C acestep.cpp checkout dea01b490beb0a58dfd6d4b8d37bfb8392236176
+git -C acestep.cpp submodule update --init --recursive
+cmake -S acestep.cpp -B acestep.cpp/build -DCMAKE_BUILD_TYPE=Release
+cmake --build acestep.cpp/build --config Release --target ace-synth --parallel 4
+export CUEBLOOM_ACE_SYNTH="$PWD/acestep.cpp/build/ace-synth"
+cuebloom setup acestep
+cuebloom doctor
+cuebloom render my-film --music acestep -o my-film/build/ai.mp4
+```
 
-The model weights carry CC BY-NC 4.0 terms. Review those terms for your use case. [MusicGen model card](https://huggingface.co/facebook/musicgen-small)
+Alternatively, put `ace-synth` on PATH. With Visual Studio's default generator, replace the export in PowerShell with `$env:CUEBLOOM_ACE_SYNTH = "$PWD\acestep.cpp\build\Release\ace-synth.exe"`. The download is 3.67 GB for the Turbo Q8 model, Qwen3 text encoder and VAE. CueBloom runs local inference directly, without the separate lyrics model, server or PyTorch. CPU works. Upstream also supports GPU builds including CUDA, Vulkan and Metal.
+
+```yaml
+music:
+  source: acestep
+  prompt: "Gentle upbeat instrumental, muted electric piano, warm bass, room for narration"
+  bpm: 112
+  percussion: false
+seed: 11
+```
+
+CueBloom requests an instrumental in 4/4 at the rounded BPM. It generates 10–60 seconds based on the timeline, trims near-silent padding and crossfades short clips to fit. Additional drums default to off for ACE-Step. Listen for stray vocals, early endings, loop seams and tempo drift. Change `seed` or `prompt` to generate a different take. If setup is unavailable, use `--music procedural` for the built-in score.
+
+Old `source: musicgen` projects and `--music musicgen` select procedural music with a warning. Change the source to `acestep` to use the prompt. The former `tokens`, `guidance`, `temperature` and `top_k` fields are accepted for compatibility and ignored.
+
+## Audio choices and licences
+
+The comparisons below use public model cards, local CPU trials and model-based listening reviews. Sizes are approximate downloads, excluding runtimes. The two setup commands fetch the selected weights and voices from public repositories without authentication, separately from the CueBloom package.
+
+### Speech
+
+The original team rated Ava about 7–8/10 and found several earlier Kokoro voices mechanical. Of the local voices sampled for this version, **af_heart** came closest to Ava's bright, conversational tone. It has a different voice identity, less consistent phrasing on very short lines and occasional name or acronym errors. The timestamped export supplies the phone durations missing from the original experiment. `af_bella` sounded more rigid and `af_sarah` calmer. `am_michael` is a male alternative.
+
+| Option | Quality, access and cost on device | Code | Models, voice files and redistribution |
+| --- | --- | --- | --- |
+| Kokoro v1.0 82M | Free public ONNX downloads, ~104 MB including pronunciation data and four US voices. Offline CPU. Upstream lists 54 voices across eight languages. This integration uses US English only. | CueBloom adapter and ONNX Runtime MIT. Upstream Kokoro and Misaki Apache-2.0. | Apache-2.0 for the timestamped model, voice vectors and Misaki dictionary/G2P export, including commercial use and redistribution. [Model and voices](https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX-timestamped) · [Voice list](https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md) · [Pronunciation files](https://huggingface.co/nekwo/misaki-en-us-g2p-onnx) |
+| Piper | Free offline CPU engine, `pip install piper-tts` plus ONNX and JSON per voice. The public catalogue listed 192 models across 64 locales. Tested `en_US-hifi_tts_92-medium` (~63 MB) was fast but choppier, with mistakes on “seed”, the brand and code. | Current engine GPL-3.0-or-later, commercial use allowed with copyleft obligations on distribution. | Rights vary by voice and training chain. This voice was trained from scratch on NVIDIA Hi-Fi TTS (CC BY 4.0, attribution). Piper grants no blanket voice licence. Check each card and carry it when redistributing. [Catalogue](https://huggingface.co/rhasspy/piper-voices/blob/main/voices.json) · [Card](https://huggingface.co/rhasspy/piper-voices/blob/main/en/en_US/hifi_tts_92/medium/MODEL_CARD) · [Piper licensing](https://github.com/OHF-Voice/piper1-gpl/blob/main/docs/LICENSING.md) · [Training chains](https://github.com/OHF-Voice/piper1-gpl/blob/main/docs/COMMERCIAL_USE.md) |
+| KittenTTS Nano 0.8 | Eight English voices, ~60 MB ONNX and voice archive, free public downloads and offline CPU. Clear but slower delivery in the sample. The tested path supplied no word events. | Apache-2.0 engine. Common phonemization paths also use GPL eSpeak NG. | Model and voice archive published under Apache-2.0. Commercial use and redistribution allowed. Newer Pico offers smaller 4–8 MB language models and eight languages. [Code](https://github.com/KittenML/KittenTTS) · [Nano](https://huggingface.co/KittenML/kitten-tts-nano-0.8) · [Pico](https://huggingface.co/KittenML/kitten-tts-2-pico) |
+| Supertonic 3 | Public offline ONNX files (~398 MB), ten voice styles, 31 languages. Designed for fast on-device synthesis. Desk review only. | MIT sample code. | OpenRAIL-M allows commercial use subject to use restrictions. Redistribution requires passing on its terms and restrictions. [Model and licence](https://huggingface.co/Supertone/supertonic-3) |
+| eSpeak NG | Free offline CPU synthesizer available from OS packages. A few MB for the core program and speech data. Fast, intelligible formant speech in over 100 languages and accents, with a more robotic sound than Ava. Desk review of speech output. | GPL-3.0-or-later. | Built-in voice rules and dictionaries ship with the GPL project. No neural weights. Commercial use allowed, redistribution subject to GPL obligations including source availability. [Engine and licence](https://github.com/espeak-ng/espeak-ng#license-information) |
+| Microsoft Ava via Edge | Small client, no local model, many online locales. Fluent and expressive with word events. Requires service availability and sends uncached text to Microsoft. | `edge-tts` LGPLv3, SRT module MIT. | Proprietary service. No downloadable Ava weights or redistribution grant from the client licence. [Client](https://github.com/rany2/edge-tts/blob/master/LICENSE) |
+
+In a three-line CPU trial on Linux (eight vCPUs, models already loaded), Kokoro synthesized 10.9 s of audio in 3.6 s, Piper 10.1 s in 0.43 s and Kitten Nano 16.8 s in 1.27 s. These were short Sprig scripts, including the spelled code, with different voice pacing and front ends. They measure local inference, excluding setup and video encoding. Timing estimates and speech quality vary with the text.
+
+### Music
+
+| Option | Quality, setup and speed | Code | Weights and redistribution |
+| --- | --- | --- | --- |
+| Procedural (default) | Offline NumPy score, no samples or downloads. ~0.8 s for the 51.5 s demo on CPU. Precise tempo and repeatable results, with a narrower palette than MusicGen. | CueBloom MIT. | No weights. The original instruments and demo can be used commercially. |
+| ACE-Step 1.5 Turbo | Free public GGUF files and local `ace-synth` (~3.67 GB). A 15 s test took 42 s on CPU. More variety and longer arrangements than the old six-second MusicGen loop. Prompt adherence and endings vary. | ACE-Step and acestep.cpp MIT. | ACE-Step model and GGUF pack marked MIT. Underlying Qwen3 embedding model Apache-2.0. Commercial use and redistribution allowed with their notices. [ACE-Step](https://huggingface.co/ACE-Step/Ace-Step1.5) · [GGUF](https://huggingface.co/Serveurperso/ACE-Step-1.5-GGUF) · [Qwen](https://huggingface.co/Qwen/Qwen3-Embedding-0.6B) |
+| MusicGen Small | Public download, ~2.36 GB Transformers weights plus PyTorch. Local CPU sampling is slow, GPU helps. The previous 300-token preset produced 5.94 s of textured audio to loop. | AudioCraft MIT, Transformers Apache-2.0. | CC BY-NC 4.0 weights restrict use and redistribution to noncommercial purposes with attribution. [Model card](https://huggingface.co/facebook/musicgen-small) |
+| Stable Audio Open Small | Gated download with terms acceptance. ~1.68 GB weights, local GPU or optimized mobile CPU path. Designed for short loops and effects up to 11 s. Desk review only. | stable-audio-tools MIT. | Stability Community License. Commercial registration, redistribution conditions and a $1M annual revenue threshold make paid enterprise terms possible. [Model](https://huggingface.co/stabilityai/stable-audio-open-small) · [Terms](https://stability.ai/license) |
+
+The full 51.5 s Sprig example took 1 min 17 s with procedural music and 3 min 43 s with ACE-Step on an eight-vCPU Linux host with 31 GiB RAM. Both renders started with empty audio caches and ran concurrently, including local Kokoro synthesis and 1080×1350 video encoding. The generated track had a synth melody, bass and electronic drums. Its 52 s file contained about 43 s of music, which CueBloom trimmed and looped to cover the ending. The procedural score avoids that variation and the optional model download.
+
+For redistribution, retain MIT copyright and permission notices. For Apache-2.0 files, include the licence, retain required notices and attribution, mark modifications and preserve applicable NOTICE contents. Review generated audio for originality before publishing. [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0) · [ONNX Runtime](https://github.com/microsoft/onnxruntime/blob/main/LICENSE) · [ACE-Step guidance](https://github.com/ACE-Step/ACE-Step-1.5#-license--disclaimer)
 
 ## Release QA
 
@@ -282,13 +347,13 @@ Release QA fails if either review input is missing, the normalized transcript di
 | Stage | Module | Output |
 | --- | --- | --- |
 | Load and validate | `spec`, `cli` | Typed project with resolved defaults |
-| Narrate and schedule | `speech`, `captions`, `timeline` | 48 kHz voice stem and sample-timed `timeline.json` |
+| Narrate and schedule | `speech`, `kokoro`, `models`, `captions`, `timeline` | 48 kHz voice stem and sample-timed `timeline.json` |
 | Prepare images | `cutout`, `phone` | Alpha-only matte and a source-pixel camera |
-| Score and master | `music`, `musicgen`, `effects`, `audio` | Ducking, retained stems and a temporary stereo master |
+| Score and master | `music`, `acestep`, `effects`, `audio` | Ducking, retained stems and a temporary stereo master |
 | Draw and encode | `animation`, `background`, `graphics`, `easing`, `render` | Frame-by-frame Pillow RGB24 piped to libx264, CRF 17 medium, yuv420p, faststart, AAC-LC 192 kbps stereo |
 | Verify | `media`, `qa` | FFmpeg measurements, per-frame checks, review sheet and reports |
 
-`build/<name>.cuebloom/` contains the timeline, layout JSONL, source avatar, matte, narration and ducked music. Keep it beside the MP4 for full review. `build/.cuebloom-cache/` keeps per-line Edge responses. Delete it to force new synthesis. The renderer uses a seed, frame number and compiled timeline so previews can be evaluated directly. New service responses, model samples and codec versions can change the result. Completed outputs replace the prior render only after successful encoding.
+`build/<name>.cuebloom/` contains the timeline, layout JSONL, source avatar, matte, narration and ducked music. Keep it beside the MP4 for full review. `build/.cuebloom-cache/` keeps speech takes with their timings and generated ACE-Step clips. Delete it to force new synthesis. The renderer uses a seed, frame number and compiled timeline so previews can be evaluated directly. New service responses, model samples and codec versions can change the result. Completed outputs replace the prior render only after successful encoding.
 
 Keep local projects, recordings, private screenshots, codes, caches and output folders outside the public source tree. Distribute the approved MP4 separately.
 

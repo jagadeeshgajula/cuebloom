@@ -63,17 +63,18 @@ def master(source: Path, output: Path, qa: Quality) -> None:
     ffmpeg("-i", source, "-af", apply, "-ac", "2", "-ar", str(RATE), "-c:a", "pcm_f32le", output)
 
 
-def build_audio(movie: Timeline, root: Path, folder: Path) -> None:
+def build_audio(movie: Timeline, root: Path, folder: Path, cache: Path | None = None) -> None:
     print("  Mixing · 48 kHz stereo", flush=True)
     project = movie.project
-    bed = soundtrack(project.music, movie.samples, root, project.seed)
+    bed = soundtrack(project.music, movie.samples, root, project.seed, cache)
     write_wav(folder / "bed.wav", bed)
     duck_music(folder, project.music.duck)
     music = decode(folder / "music.wav", 2)
     voice = decode(folder / "voice.wav")
     mix = voice[:, None] + music + effects(movie)
-    # A continuous soft knee leaves transients under the AAC headroom budget.
-    knee = 0.64
+    # Leave room for intersample peaks when AAC reconstructs sharp transients.
+    # The soft knee approaches 0.60 (-4.4 dBFS) before the two-pass master.
+    knee = 0.45
     hot = np.abs(mix) > knee
     mix[hot] = np.sign(mix[hot]) * (knee + 0.15 * np.tanh((np.abs(mix[hot]) - knee) / 0.15))
     write_wav(folder / "mix.wav", mix)

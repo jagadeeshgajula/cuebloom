@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 import pytest
@@ -7,7 +8,9 @@ from pydantic import ValidationError
 from cuebloom.cli import EXAMPLE
 from cuebloom.easing import CURVES, ease, ease_in_out_cubic, ease_out_back, ease_out_cubic
 from cuebloom.phone import camera, viewport
-from cuebloom.spec import Keyframe, Project, load
+from cuebloom.qa import project_matches
+from cuebloom.spec import Keyframe, Project, Voice, load
+from cuebloom.timeline import Timeline
 
 
 def test_bundled_example_and_defaults():
@@ -20,7 +23,8 @@ def test_bundled_example_and_defaults():
         "celebrate",
         "signature",
     }
-    assert project.voice.name == "en-US-AvaNeural"
+    assert project.voice == Voice()
+    assert project.voice.provider == "kokoro" and project.voice.name == "af_heart"
     assert (project.voice.rate, project.voice.pitch, project.voice.volume) == ("+8%", "+0Hz", "+0%")
     assert project.captions.max_words == 2
     assert project.music.duck.threshold == 0.02
@@ -29,12 +33,62 @@ def test_bundled_example_and_defaults():
     assert all((EXAMPLE / s.image).is_file() for s in project.scenes if s.kind == "phone")
 
 
+def test_matching_provider_and_voice_defaults():
+    assert Voice(provider="edge").name == "en-US-AvaNeural"
+    assert Voice(name="en-US-AriaNeural").provider == "edge"
+    full = "Microsoft Server Speech Text to Speech Voice (en-US, AvaNeural)"
+    assert Voice(name=full) == Voice(provider="edge", name=full)
+    with pytest.raises(ValidationError, match="Kokoro voice"):
+        Voice(provider="kokoro", name=full)
+    assert Voice(name="am_michael").provider == "kokoro"
+    assert Voice.model_validate_json(Voice().model_dump_json()) == Voice()
+
+
+def test_saved_musicgen_timeline_preserves_original_source_for_qa(tmp_path):
+    project = load(EXAMPLE / "project.yaml")
+    saved = project.model_dump()
+    saved["music"]["source"] = "musicgen"
+    path = tmp_path / "timeline.json"
+    path.write_text(json.dumps({"project": saved, "lines": [], "frames": 30}))
+    historical = Timeline.read(path)
+    assert historical.project.music.source == "musicgen"
+    assert not project_matches(project, historical.project)
+    with pytest.warns(UserWarning, match="MusicGen has been retired"):
+        assert Project.model_validate(saved) == project
+
+
+def test_qa_ignores_unused_audio_defaults_but_checks_active_settings():
+    project = Project(
+        name="legacy",
+        voice={"provider": "recorded"},
+        scenes=[{"kind": "headline", "title": "Hi", "say": "Hello", "take": "line.wav"}],
+    )
+    saved = project.model_copy(deep=True)
+    saved.music.prompt = "Previous MusicGen default"
+    saved.voice.name = "en-US-AvaNeural"
+    assert project_matches(project, saved)
+    saved.music.bpm += 1
+    assert not project_matches(project, saved)
+    saved.music.bpm = project.music.bpm
+    project.music.source = saved.music.source = "acestep"
+    assert not project_matches(project, saved)
+    saved.music.prompt = project.music.prompt
+    project.voice = Voice()
+    saved.voice = Voice(name="af_bella")
+    assert not project_matches(project, saved)
+
+
 @pytest.mark.parametrize(
     "bad",
     [
         {"video": {"width": 1079}},
         {"video": {"height": 1080}},
         {"voice": {"rate": "fast"}},
+        {"voice": {"rate": "-100%"}},
+        {"voice": {"name": "af_haert"}},
+        {"voice": {"provider": "kokoro", "name": "en-US-AvaNeural"}},
+        {"voice": {"provider": "edge", "name": "af_heart"}},
+        {"voice": {"pitch": "+5Hz"}},
         {"voice": {"provider": "recorded"}},
         {"music": {"source": "file"}},
         {"scenes": []},
