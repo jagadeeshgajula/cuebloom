@@ -37,13 +37,15 @@ def local_models(tmp_path, monkeypatch):
             "that": {"DEFAULT": "t"},
             "this": {"DEFAULT": "ðɪs", "None": "ðˈɪs"},
             "A": "a",
+            "F": "f",
+            "X": "ks",
             "two": "b",
             "go": "g",
         },
         "silver": {},
         "graphemes": "n",
         "max_steps": 64,
-        "kokoro_vocab": {c: i for i, c in enumerate("tsabg: ,!", 1)},
+        "kokoro_vocab": {c: i for i, c in enumerate("tsabgfkzᵻ: ,!", 1)},
     }
     (tmp_path / "misaki-en_us-g2p.json").write_text(json.dumps(data))
     np.zeros((510, 256), dtype="<f4").tofile(tmp_path / "af_heart.bin")
@@ -90,6 +92,18 @@ def test_unknown_word_decodes_after_start_and_bos(local_models, monkeypatch):
 
     monkeypatch.setattr(engine.g2p, "run", decode)
     assert engine.pronounce("Nn") == "ɡo"
+
+
+@pytest.mark.parametrize(
+    ("last", "suffix", "phones"),
+    [("2", "’s", "bz"), ("A", "'s", "az"), ("X", "’s", "ksᵻz"), ("F", "'S", "fs")],
+)
+def test_possessive_code_has_one_event_per_character(last, suffix, phones, tmp_path, local_models):
+    scene = Headline(kind="headline", title="Code", say="Go {code}" + suffix + "!", code="A" + last)
+    provider = Kokoro(Voice(), tmp_path / "cache")
+    assert list(provider.engine.pronunciations(scene))[-1] == (last + suffix, phones, "!")
+    _, words = provider.synthesize(scene)
+    assert [w.text for w in words] == ["Go", "A", last + suffix]
 
 
 def test_predicted_durations_contractions_code_and_cache(tmp_path, local_models):

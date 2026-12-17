@@ -18,6 +18,13 @@ SAMPLE_RATE = 24_000
 FRAME_SAMPLES = 600
 
 
+def append_s(phones: str) -> str:
+    """Inflect a spoken word or letter name for a plural or possessive."""
+    if phones[-1] in "szʃʒʧʤ":
+        return phones + "ᵻz"
+    return phones + ("s" if phones[-1] in "ptkfθ" else "z")
+
+
 class Synthesizer:
     def __init__(self, name: str):
         import onnxruntime as ort
@@ -89,17 +96,14 @@ class Synthesizer:
             return " ".join(self.letter(c) for c in word)
         stem = lower[:-1].removesuffix("'")
         if lower.endswith("'s") or (lower.endswith("s") and stem in self.data["gold"]):
-            base = self.pronounce(word[:-1].removesuffix("'"))
-            if base[-1] in "szʃʒʧʤ":
-                return base + "ᵻz"
-            return base + ("s" if base[-1] in "ptkfθ" else "z")
+            return append_s(self.pronounce(word[:-1].removesuffix("'")))
         if any(c not in self.graphemes for c in lower):
             raise ValueError(f"Spell out {text!r} in English.")
         return self.predict(lower)
 
     def pronunciations(self, scene: Scene) -> Iterator[tuple[str, str, str]]:
         """Keep the original caption text, its phonemes and the pause that follows it."""
-        matches = list(re.finditer(r"\{code\}|" + WORD_PATTERN, scene.say))
+        matches = list(re.finditer(r"\{code\}(?:['’][sS]\b)?|" + WORD_PATTERN, scene.say))
         if not matches:
             raise ValueError("Supply at least one spoken word")
         for index, match in enumerate(matches):
@@ -109,11 +113,15 @@ class Synthesizer:
             if not pause and scene.say.startswith("{code}", stop):
                 pause = ":"
             text = match.group()
-            if text == "{code}":
-                code = scene.code
-                for i, char in enumerate(code, 1):
-                    # Give adjacent letters separate beats, including A (not the article).
-                    yield char, self.letter(char), pause if i == len(code) else ","
+            if text.startswith("{code}"):
+                # Keep one beat per character. Scene.script attaches a possessive
+                # to the final character, which still needs its letter or digit name.
+                for char in scene.code[:-1]:
+                    yield char, self.letter(char), ","
+                last = scene.code[-1]
+                suffix = text.removeprefix("{code}")
+                sound = self.letter(last)
+                yield last + suffix, append_s(sound) if suffix else sound, pause
             else:
                 yield text, self.pronounce(text), pause
 
