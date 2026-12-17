@@ -41,7 +41,7 @@ class Timeline(Model):
 
     @classmethod
     def read(cls, path: Path) -> Timeline:
-        return cls.model_validate_json(path.read_bytes())
+        return cls.model_validate_json(path.read_bytes(), context={"saved_timeline": True})
 
 
 def resolve(at: str | float, words: list[Word], duration: float) -> float:

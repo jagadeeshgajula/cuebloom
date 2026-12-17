@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Annotated, Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, PositiveFloat, model_validator
+from pydantic import BaseModel, ConfigDict, Field, PositiveFloat, ValidationInfo, model_validator
 
 from .easing import Curve
 from .models import VOICES
@@ -116,10 +116,11 @@ class Music(Model):
     duck: Duck = Duck()
 
     @model_validator(mode="after")
-    def settings(self) -> Music:
+    def settings(self, info: ValidationInfo) -> Music:
         if self.source == "file" and not self.file:
             raise ValueError("music.source=file needs music.file")
-        if self.source == "musicgen":
+        # Only new renders get the fallback. QA must see what the movie used.
+        if self.source == "musicgen" and not (info.context or {}).get("saved_timeline"):
             warnings.warn(
                 "MusicGen has been retired. It defaults to procedural music. "
                 "Choose 'acestep' for prompts.",

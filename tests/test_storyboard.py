@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 import pytest
@@ -8,6 +9,7 @@ from cuebloom.cli import EXAMPLE
 from cuebloom.easing import CURVES, ease, ease_in_out_cubic, ease_out_back, ease_out_cubic
 from cuebloom.phone import camera, viewport
 from cuebloom.spec import Keyframe, Project, Voice, load
+from cuebloom.timeline import Timeline
 
 
 def test_bundled_example_and_defaults():
@@ -35,6 +37,19 @@ def test_matching_provider_and_voice_defaults():
     assert Voice(name="en-US-AriaNeural").provider == "edge"
     assert Voice(name="am_michael").provider == "kokoro"
     assert Voice.model_validate_json(Voice().model_dump_json()) == Voice()
+
+
+def test_saved_musicgen_timeline_preserves_original_source_for_qa(tmp_path):
+    project = load(EXAMPLE / "project.yaml")
+    saved = project.model_dump()
+    saved["music"]["source"] = "musicgen"
+    path = tmp_path / "timeline.json"
+    path.write_text(json.dumps({"project": saved, "lines": [], "frames": 30}))
+    historical = Timeline.read(path)
+    assert historical.project.music.source == "musicgen"
+    assert historical.project != project
+    with pytest.warns(UserWarning, match="MusicGen has been retired"):
+        assert Project.model_validate(saved) == project
 
 
 @pytest.mark.parametrize(
