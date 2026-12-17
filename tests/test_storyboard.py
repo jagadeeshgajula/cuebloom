@@ -8,6 +8,7 @@ from pydantic import ValidationError
 from cuebloom.cli import EXAMPLE
 from cuebloom.easing import CURVES, ease, ease_in_out_cubic, ease_out_back, ease_out_cubic
 from cuebloom.phone import camera, viewport
+from cuebloom.qa import project_matches
 from cuebloom.spec import Keyframe, Project, Voice, load
 from cuebloom.timeline import Timeline
 
@@ -51,9 +52,30 @@ def test_saved_musicgen_timeline_preserves_original_source_for_qa(tmp_path):
     path.write_text(json.dumps({"project": saved, "lines": [], "frames": 30}))
     historical = Timeline.read(path)
     assert historical.project.music.source == "musicgen"
-    assert historical.project != project
+    assert not project_matches(project, historical.project)
     with pytest.warns(UserWarning, match="MusicGen has been retired"):
         assert Project.model_validate(saved) == project
+
+
+def test_qa_ignores_unused_audio_defaults_but_checks_active_settings():
+    project = Project(
+        name="legacy",
+        voice={"provider": "recorded"},
+        scenes=[{"kind": "headline", "title": "Hi", "say": "Hello", "take": "line.wav"}],
+    )
+    saved = project.model_copy(deep=True)
+    saved.music.prompt = "Previous MusicGen default"
+    saved.voice.name = "en-US-AvaNeural"
+    assert project_matches(project, saved)
+    saved.music.bpm += 1
+    assert not project_matches(project, saved)
+    saved.music.bpm = project.music.bpm
+    project.music.source = saved.music.source = "acestep"
+    assert not project_matches(project, saved)
+    saved.music.prompt = project.music.prompt
+    project.voice = Voice()
+    saved.voice = Voice(name="af_bella")
+    assert not project_matches(project, saved)
 
 
 @pytest.mark.parametrize(

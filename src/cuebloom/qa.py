@@ -380,6 +380,17 @@ def media_checks(report: Report, path: Path, project: Project, movie: Timeline |
     )
 
 
+def project_matches(spec: Project, saved: Project) -> bool:
+    # Older timelines contain the previous defaults even for providers that
+    # never used them. Always compare the selected providers themselves.
+    ignored = {}
+    if spec.music.source in {"procedural", "file", "off"}:
+        ignored["music"] = {"prompt"}
+    if spec.voice.provider == "recorded":
+        ignored["voice"] = {"name"}
+    return spec.model_dump(exclude=ignored) == saved.model_dump(exclude=ignored)
+
+
 def review(
     path: Path,
     spec: Project | None = None,
@@ -415,7 +426,7 @@ def review(
             if spec:
                 report.check(
                     "Project match",
-                    spec == movie.project,
+                    project_matches(spec, movie.project),
                     "Supplied project against timeline settings",
                 )
             media_checks(report, path, movie.project, movie)

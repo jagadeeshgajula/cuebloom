@@ -81,7 +81,7 @@ Give the agent the intended audience, script, source images, target controls and
 | `cuebloom qa FILE.mp4 [--spec PROJECT] [--media-only]` | Decodes the file, writes a JPEG contact sheet, Markdown and JSON reports, and returns a failing exit status for failed checks. |
 | `cuebloom qa FILE.mp4 --release --transcript FILE --listening-score N` | Also requires an independent transcript and listening score. |
 
-Run any command with `--help`. `PROJECT` accepts a directory containing `project.yaml` or a path to YAML or JSON. Asset paths are relative to that file. Default output is `build/<name>.mp4`. Use different `-o` names for variants. `--spec` compares the supplied project to the effective settings including CLI overrides. Put overrides into the spec for a reproducible comparison.
+Run any command with `--help`. `PROJECT` accepts a directory containing `project.yaml` or a path to YAML or JSON. Asset paths are relative to that file. Default output is `build/<name>.mp4`. Use different `-o` names for variants. `--spec` compares the supplied project to the effective settings including CLI overrides. Put overrides into the spec for a reproducible comparison. QA retains the original soundtrack source in older timelines. It ignores unused prompts for procedural, file and muted music, and the voice name for recorded takes.
 
 ## Write a scene spec
 
