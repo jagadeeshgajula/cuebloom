@@ -52,7 +52,7 @@ def test_edge_settings_timestamps_spelling_and_cache(monkeypatch, tmp_path: Path
             yield dict(type="WordBoundary", text="2", offset=4_000_000, duration=2_000_000)
 
     monkeypatch.setattr("edge_tts.Communicate", Communicate)
-    edge = Edge(Voice(), tmp_path)
+    edge = Edge(Voice(provider="edge"), tmp_path)
     scene = Headline(kind="headline", title="Test", say="{code}!", code="A2")
     audio, words = edge.synthesize(scene)
     assert words[0].start == 0.1 and words[1].end == 0.6
@@ -65,7 +65,7 @@ def test_edge_settings_timestamps_spelling_and_cache(monkeypatch, tmp_path: Path
     ]
     assert edge.synthesize(scene) == (audio, words)
     assert len(calls) == 1
-    Edge(Voice(rate="+1%"), tmp_path).synthesize(scene)
+    Edge(Voice(provider="edge", rate="+1%"), tmp_path).synthesize(scene)
     assert len(calls) == 2
 
 
@@ -76,5 +76,7 @@ def test_empty_tts_is_not_cached(tmp_path, monkeypatch):
 
     monkeypatch.setattr("edge_tts.Communicate.stream", empty)
     with pytest.raises(RuntimeError, match="WordBoundary"):
-        Edge(Voice(), tmp_path).synthesize(Headline(kind="headline", title="Test", say="Hi!"))
+        Edge(Voice(provider="edge"), tmp_path).synthesize(
+            Headline(kind="headline", title="Test", say="Hi!")
+        )
     assert not list(tmp_path.iterdir())

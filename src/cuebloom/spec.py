@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import warnings
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -9,6 +10,7 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field, PositiveFloat, model_validator
 
 from .easing import Curve
+from .models import VOICES
 
 Color = Annotated[str, Field(pattern=r"^#[0-9a-fA-F]{6}$")]
 Text = Annotated[str, Field(min_length=1, max_length=500)]
@@ -16,9 +18,9 @@ Seconds = Annotated[float, Field(ge=0, le=120)]
 Position = tuple[int, int]
 Rect = tuple[int, int, int, int]  # left, top, width, height
 PROMPT = (
-    "energetic upbeat modern electronic pop, tech product launch, punchy four-on-the-floor "
-    "drums, claps, bright synth chords, driving bass, uplifting and exciting, 124 bpm, "
-    "instrumental, no vocals"
+    "Upbeat electronic pop instrumental for a product walkthrough, soft steady drums, "
+    "warm bass, bright plucked synths and gentle chords. Sparse arrangement with "
+    "space for narration, no vocals."
 )
 
 
@@ -56,8 +58,8 @@ class Video(Model):
 
 
 class Voice(Model):
-    provider: Literal["edge", "recorded"] = "edge"
-    name: Text = "en-US-AvaNeural"
+    provider: Literal["kokoro", "edge", "recorded"] = "kokoro"
+    name: Text = "af_heart"
     rate: str = Field("+8%", pattern=r"^[+-]\d+%$")
     pitch: str = Field("+0Hz", pattern=r"^[+-]\d+Hz$")
     volume: str = Field("+0%", pattern=r"^[+-]\d+%$")
@@ -68,6 +70,24 @@ class Voice(Model):
     gap: Seconds = 0.35
     lead: Seconds = 0.28
     tail: Seconds = 1.6
+
+    @model_validator(mode="after")
+    def settings(self) -> Voice:
+        # Original storyboards often specified only a Microsoft voice ID.
+        if "provider" not in self.model_fields_set and self.name.endswith("Neural"):
+            self.provider = "edge"
+        if self.provider == "edge" and "name" not in self.model_fields_set:
+            self.name = "en-US-AvaNeural"
+        if self.provider == "edge" and self.name in VOICES:
+            raise ValueError(f"Use provider: kokoro for the local voice {self.name}")
+        if self.provider == "kokoro":
+            if self.name not in VOICES:
+                raise ValueError(f"Choose a Kokoro voice from {', '.join(VOICES)}")
+            if not -50 <= int(self.rate[:-1]) <= 100:
+                raise ValueError("Kokoro rate must be between -50% and +100%")
+            if int(self.pitch[:-2]) or int(self.volume[:-1]):
+                raise ValueError("Kokoro supports rate only. Use pitch +0Hz and volume +0%.")
+        return self
 
 
 class Duck(Model):
@@ -80,7 +100,7 @@ class Duck(Model):
 
 
 class Music(Model):
-    source: Literal["procedural", "file", "musicgen", "off"] = "procedural"
+    source: Literal["procedural", "file", "acestep", "musicgen", "off"] = "procedural"
     file: Text | None = None
     bpm: float = Field(130, ge=60, le=200)
     level_db: float = Field(-21.5, ge=-60, le=-6)
@@ -88,6 +108,7 @@ class Music(Model):
     percussion: bool = True
     crossfade: float = Field(2, ge=0, le=15)
     prompt: Text = PROMPT
+    # Accepted for compatibility with version 1 MusicGen projects and timelines.
     tokens: int = Field(300, ge=100, le=1500)
     guidance: float = Field(3, ge=1, le=10)
     temperature: float = Field(1, gt=0, le=2)
@@ -95,9 +116,20 @@ class Music(Model):
     duck: Duck = Duck()
 
     @model_validator(mode="after")
-    def require_file(self) -> Music:
+    def settings(self) -> Music:
         if self.source == "file" and not self.file:
             raise ValueError("music.source=file needs music.file")
+        if self.source == "musicgen":
+            warnings.warn(
+                "MusicGen has been retired. It defaults to procedural music. "
+                "Choose 'acestep' for prompts.",
+                stacklevel=2,
+            )
+            self.source = "procedural"
+        if self.source == "acestep" and "percussion" not in self.model_fields_set:
+            self.percussion = False
+            # A subsequent --music override should keep only explicit choices.
+            self.model_fields_set.discard("percussion")
         return self
 
 

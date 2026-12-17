@@ -161,17 +161,19 @@ def drums(track: np.ndarray, beat: float, rng: np.random.Generator) -> None:
             place(track, tambo, when + 0.766 * beat, 0.018, -0.53)
 
 
-def soundtrack(config: Music, length: int, root: Path, seed: int) -> np.ndarray:
+def soundtrack(
+    config: Music, length: int, root: Path, seed: int, cache: Path | None = None
+) -> np.ndarray:
     beat = 60 / config.bpm
     if config.source == "off":
         return np.zeros((length, 2), dtype=np.float32)
     if config.source == "procedural":
         bed = score(length, beat)
     else:
-        if config.source == "musicgen":
-            from .musicgen import generate
+        if config.source == "acestep":
+            from .acestep import generate
 
-            clip = generate(config, seed)
+            clip = generate(config, seed, length, cache or root / ".cuebloom-cache")
         else:
             clip = decode(root / config.file, 2)
         bed = loop(clip, length, config.crossfade)

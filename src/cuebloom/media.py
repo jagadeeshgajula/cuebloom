@@ -49,13 +49,13 @@ def decode(path: Path, channels: int = 1) -> np.ndarray:
     return samples if channels == 1 else samples.reshape(-1, channels)
 
 
-def write_wav(path: Path, samples: np.ndarray) -> None:
+def write_wav(path: Path, samples: np.ndarray, rate: int = RATE) -> None:
     channels = 1 if samples.ndim == 1 else samples.shape[1]
     ffmpeg(
         "-f",
         "f32le",
         "-ar",
-        str(RATE),
+        str(rate),
         "-ac",
         str(channels),
         "-i",

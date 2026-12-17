@@ -7,7 +7,9 @@ import numpy as np
 import pytest
 from PIL import Image
 
+from cuebloom.cli import execute, parser
 from cuebloom.media import ffmpeg, write_wav
+from cuebloom.models import PACKS
 from cuebloom.music import clock
 from cuebloom.spec import load
 
@@ -21,7 +23,7 @@ def cli(*args, status=0):
 
 
 @pytest.mark.parametrize(
-    "cmd", ["init", "render", "doctor", "qa", "voices", "audition", "cutout", "skill"]
+    "cmd", ["init", "render", "doctor", "setup", "qa", "voices", "audition", "cutout", "skill"]
 )
 def test_subcommand_help(cmd):
     assert "usage:" in cli(cmd, "--help")
@@ -29,7 +31,8 @@ def test_subcommand_help(cmd):
 
 def test_cli_setup(tmp_path):
     assert "Required media tools" in cli("doctor")
-    assert "en-US-AvaNeural" in cli("voices")
+    voices = cli("voices")
+    assert "en-US-AvaNeural" in voices and "af_heart" in voices
     assert cli("skill") == (Path(__file__).parents[1] / "SKILL.md").read_text(encoding="utf-8")
     root = tmp_path / "sample"
     cli("init", root, "--template", "shorts")
@@ -39,6 +42,55 @@ def test_cli_setup(tmp_path):
     cli("cutout", root / "sprig.png", "--method", "border", "-o", tmp_path / "cut.png")
     with Image.open(tmp_path / "cut.png") as image:
         assert image.mode == "RGBA"
+
+
+def test_missing_local_voice_explains_setup_without_downloading(tmp_path, monkeypatch):
+    folder = tmp_path / "models"
+    monkeypatch.setenv("CUEBLOOM_MODELS", str(folder))
+    assert "cuebloom setup kokoro" in cli("doctor")
+    wav = tmp_path / "audition.wav"
+    assert "cuebloom setup kokoro" in cli("audition", "Hello!", "-o", wav, status=2)
+    assert not folder.exists() and not wav.exists()
+
+
+def test_doctor_identifies_corrupt_pack_without_replacing_it(tmp_path, monkeypatch):
+    monkeypatch.setenv("CUEBLOOM_MODELS", str(tmp_path))
+    folder = tmp_path / "kokoro"
+    folder.mkdir()
+    for url in PACKS["kokoro"]:
+        (folder / url.rsplit("/", 1)[1]).write_bytes(b"bad")
+    assert "cuebloom setup kokoro" in cli("doctor")
+    assert all(path.read_bytes() == b"bad" for path in folder.iterdir())
+
+
+def test_local_cli_overrides_on_legacy_project(tmp_path, monkeypatch, capsys):
+    path = tmp_path / "project.json"
+    path.write_text(
+        json.dumps(
+            {
+                "name": "legacy",
+                "voice": {
+                    "name": "en-US-AvaNeural",
+                    "pitch": "+5Hz",
+                    "volume": "-4%",
+                    "rate": "+3%",
+                },
+                "music": {"source": "musicgen", "prompt": "Soft piano"},
+                "scenes": [{"kind": "headline", "title": "Test", "say": "Hello!"}],
+            }
+        )
+    )
+    rendered = []
+    monkeypatch.setattr("cuebloom.render.render", lambda project, *args: rendered.append(project))
+    args = parser().parse_args(["render", str(path), "--voice", "af_heart", "--music", "acestep"])
+    with pytest.warns(UserWarning, match="MusicGen has been retired"):
+        assert execute(args) == 0
+    assert "neutral pitch and volume" in capsys.readouterr().err
+    project = rendered[0]
+    assert project.voice.provider == "kokoro" and project.voice.rate == "+3%"
+    assert project.voice.pitch == "+0Hz" and project.voice.volume == "+0%"
+    assert project.music.source == "acestep" and not project.music.percussion
+    assert project.music.prompt == "Soft piano"
 
 
 def test_black_freeze_and_no_audio_fail_qa(tmp_path):

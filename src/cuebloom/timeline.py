@@ -10,7 +10,7 @@ import numpy as np
 from .captions import Chunk, Word, group, tokens
 from .media import RATE, write_wav
 from .spec import Celebration, Model, Project, Walkthrough
-from .speech import Edge, Recorded, speak
+from .speech import provider_for, speak
 
 
 class Cue(Model):
@@ -57,7 +57,7 @@ def resolve(at: str | float, words: list[Word], duration: float) -> float:
 
 def compile_timeline(project: Project, root: Path, folder: Path, cache: Path) -> Timeline:
     voice = project.voice
-    provider = Edge(voice, cache) if voice.provider == "edge" else Recorded(root)
+    provider = provider_for(voice, root, cache)
     lines, parts = [], []
     cursor = round(voice.lead * RATE)
     for i, scene in enumerate(project.scenes, 1):

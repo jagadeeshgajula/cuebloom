@@ -156,7 +156,7 @@ def render(
             with lock:
                 publish(staging, [(staging / "stills", destination)])
             return destination
-        build_audio(movie, root, data)
+        build_audio(movie, root, data, cache)
         video = staging / "movie.mp4"
         encode(animator, data, video, frames)
         (data / "master.wav").unlink()

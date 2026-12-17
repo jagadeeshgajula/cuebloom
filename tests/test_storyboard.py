@@ -7,7 +7,7 @@ from pydantic import ValidationError
 from cuebloom.cli import EXAMPLE
 from cuebloom.easing import CURVES, ease, ease_in_out_cubic, ease_out_back, ease_out_cubic
 from cuebloom.phone import camera, viewport
-from cuebloom.spec import Keyframe, Project, load
+from cuebloom.spec import Keyframe, Project, Voice, load
 
 
 def test_bundled_example_and_defaults():
@@ -20,7 +20,8 @@ def test_bundled_example_and_defaults():
         "celebrate",
         "signature",
     }
-    assert project.voice.name == "en-US-AvaNeural"
+    assert project.voice == Voice()
+    assert project.voice.provider == "kokoro" and project.voice.name == "af_heart"
     assert (project.voice.rate, project.voice.pitch, project.voice.volume) == ("+8%", "+0Hz", "+0%")
     assert project.captions.max_words == 2
     assert project.music.duck.threshold == 0.02
@@ -29,12 +30,24 @@ def test_bundled_example_and_defaults():
     assert all((EXAMPLE / s.image).is_file() for s in project.scenes if s.kind == "phone")
 
 
+def test_matching_provider_and_voice_defaults():
+    assert Voice(provider="edge").name == "en-US-AvaNeural"
+    assert Voice(name="en-US-AriaNeural").provider == "edge"
+    assert Voice(name="am_michael").provider == "kokoro"
+    assert Voice.model_validate_json(Voice().model_dump_json()) == Voice()
+
+
 @pytest.mark.parametrize(
     "bad",
     [
         {"video": {"width": 1079}},
         {"video": {"height": 1080}},
         {"voice": {"rate": "fast"}},
+        {"voice": {"rate": "-100%"}},
+        {"voice": {"name": "af_haert"}},
+        {"voice": {"provider": "kokoro", "name": "en-US-AvaNeural"}},
+        {"voice": {"provider": "edge", "name": "af_heart"}},
+        {"voice": {"pitch": "+5Hz"}},
         {"voice": {"provider": "recorded"}},
         {"music": {"source": "file"}},
         {"scenes": []},

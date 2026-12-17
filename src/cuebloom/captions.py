@@ -8,6 +8,8 @@ from pydantic import Field
 
 from .spec import Captions, Model, Scene, Text
 
+WORD_PATTERN = r"[^\W_]+(?:['’][^\W_]+)*"
+
 
 class Word(Model):
     text: Text
@@ -23,7 +25,7 @@ class Chunk(Model):
 
 
 def tokens(text: str) -> list[str]:
-    return re.findall(r"[^\W_]+(?:['’][^\W_]+)*", text.casefold().replace("’", "'"))
+    return re.findall(WORD_PATTERN, text.casefold().replace("’", "'"))
 
 
 def check_words(script: str, words: list[Word], duration: float) -> None:

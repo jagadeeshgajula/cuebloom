@@ -2,7 +2,7 @@
 version: 1
 name: sprig
 video: {width: 1080, height: 1350, fps: 30}
-voice: {name: en-US-AvaNeural, rate: "+8%", pitch: "+0Hz", gap: 0.35}
+voice: {provider: kokoro, name: af_heart, rate: "+8%", gap: 0.35}
 theme:
   accent: "#D9FA85"
   orbs: ["#FFD550", "#67EDCC", "#7DD958"]
