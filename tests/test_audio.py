@@ -101,6 +101,16 @@ def test_acestep_missing_binary_and_failed_generation(tmp_path, monkeypatch):
     assert not list(tmp_path.rglob("*.wav"))
 
 
+def test_short_line_with_a_sharp_peak_keeps_voice_level_and_timing():
+    # Short, high-crest-factor takes can trigger loudnorm's linear fallback.
+    clip = 0.045 * np.sin(2 * np.pi * 440 * clock(2.1))
+    clip[len(clip) // 2] = 0.7
+    result = process_line(clip, Voice())
+    assert len(result) == len(clip)
+    assert np.argmax(np.abs(result)) == len(clip) // 2
+    assert np.sqrt(np.mean(result**2)) > 0.08
+
+
 def test_real_loudnorm_two_pass_and_length(tmp_path):
     x = 0.15 * np.sin(2 * np.pi * 440 * clock(4))
     voice = process_line(x, Voice())

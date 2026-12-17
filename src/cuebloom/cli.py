@@ -133,7 +133,14 @@ def doctor() -> int:
         for flag, required in (
             (
                 "-filters",
-                ("loudnorm", "sidechaincompress", "blackdetect", "freezedetect", "aresample"),
+                (
+                    "loudnorm",
+                    "sidechaincompress",
+                    "blackdetect",
+                    "freezedetect",
+                    "aresample",
+                    "aloop",
+                ),
             ),
             ("-encoders", ("libx264", "aac")),
         ):

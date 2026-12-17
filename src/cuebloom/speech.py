@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import math
 import tempfile
 from collections.abc import Callable
 from functools import cached_property
@@ -164,12 +165,17 @@ def process_line(samples: np.ndarray, voice: Voice) -> np.ndarray:
     filters = []
     if fade:
         filters += [f"afade=t=in:ns={fade}", f"afade=t=out:ss={length - fade}:ns={fade}"]
+    # Dynamic loudnorm needs a three-second first window. Repeat shorter
+    # takes for analysis so silent padding doesn't bias the measured level.
+    copies = math.ceil(3 * RATE / length)
+    if copies > 1:
+        filters.append(f"aloop=loop={copies - 1}:size={length}")
     filters += [
         f"aresample={RATE}",
         f"loudnorm=I={voice.lufs}:TP={voice.peak}:LRA={voice.lra}:linear=false",
     ]
     result = filter_mono(samples, ",".join(filters))
-    if abs(len(result) - length) > RATE * 0.01 or not np.isfinite(result).all():
+    if abs(len(result) - copies * length) > RATE * 0.01 or not np.isfinite(result).all():
         raise ValueError("Speech processing changed duration or produced invalid samples")
     return np.pad(result[:length], (0, max(0, length - len(result))))
 
