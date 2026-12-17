@@ -74,7 +74,10 @@ class Voice(Model):
     @model_validator(mode="after")
     def settings(self) -> Voice:
         # Original storyboards often specified only a Microsoft voice ID.
-        if "provider" not in self.model_fields_set and self.name.endswith("Neural"):
+        if "provider" not in self.model_fields_set and (
+            self.name.endswith("Neural")
+            or self.name.startswith("Microsoft Server Speech Text to Speech Voice (")
+        ):
             self.provider = "edge"
         if self.provider == "edge" and "name" not in self.model_fields_set:
             self.name = "en-US-AvaNeural"

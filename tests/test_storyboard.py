@@ -35,6 +35,10 @@ def test_bundled_example_and_defaults():
 def test_matching_provider_and_voice_defaults():
     assert Voice(provider="edge").name == "en-US-AvaNeural"
     assert Voice(name="en-US-AriaNeural").provider == "edge"
+    full = "Microsoft Server Speech Text to Speech Voice (en-US, AvaNeural)"
+    assert Voice(name=full) == Voice(provider="edge", name=full)
+    with pytest.raises(ValidationError, match="Kokoro voice"):
+        Voice(provider="kokoro", name=full)
     assert Voice(name="am_michael").provider == "kokoro"
     assert Voice.model_validate_json(Voice().model_dump_json()) == Voice()
 
